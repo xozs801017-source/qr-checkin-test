@@ -256,9 +256,22 @@ $("start").onclick = async () => {
     try { navigator.wakeLock && await navigator.wakeLock.request("screen"); } catch (e) {}
   } catch (e) {
     $("start").disabled = false; $("start").textContent = "再試一次";
-    showErr("相機開不起來：" + (e && (e.name || e.message) || e) + "\n\n請把這段文字截圖給艾蒙。如果是「NotAllowedError」，代表權限被拒絕，可以到手機設定裡允許瀏覽器使用相機。");
+    const raw = String(e && (e.message || e.name) || e);
+    let hint = "請把這段文字截圖給艾蒙。";
+    if (/NotReadable|Could not start|in use/i.test(raw)) hint = "相機正被別的地方佔用（例如另一個分頁、LINE、相機 App）。請關掉其他開著這個網頁的分頁，把 LINE 從背景滑掉，再按「再試一次」。";
+    else if (/NotAllowed|Permission/i.test(raw)) hint = "相機權限被拒絕。如果是在 LINE 裡，請點上方黃框按鈕改用瀏覽器開啟；如果已經在瀏覽器裡，請點網址列左邊的圖示，把「相機」改成允許，再重新整理。";
+    else if (/NotFound|Requested device/i.test(raw)) hint = "找不到相機，請確認手機相機正常。";
+    showErr("相機開不起來：" + raw + "\n\n" + hint);
   }
 };
+
+// 2026-11-29：切到別的 App 或分頁時自動關掉相機，避免相機一直被這頁佔用
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden && scanner && scanner.isScanning) {
+    try { await scanner.stop(); } catch (e) {}
+    $("start").disabled = false; $("start").textContent = "繼續掃碼";
+  }
+});
 function showErr(t) { $("err").textContent = t; $("err").hidden = false; }
 
 $("manual-go").onclick = () => { const v = $("manual").value.trim(); if (v) { judge(v); $("manual").value = ""; } };
