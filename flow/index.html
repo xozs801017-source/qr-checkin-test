@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>聖誕劇場索票測試</title>
+<!--
+  技術驗證 2：新朋友索票流程測試頁（2026-11-30）
+  要測的事：
+    1. 直式影片在手機上能不能「在頁面裡播放」（iPhone 不會自己跳全螢幕）、不能快轉、中途離開能接著看
+    2. 「存到相簿」按鈕：iPhone／Android 能不能一鍵把每個人的 QR 圖存進相簿
+    3. 手機記住報過名：再打開時直接顯示「我的入場 QR」，不用重看影片
+  這頁只用假資料：沒有後台，「報名資料」只存在這支手機的瀏覽器裡，不會送到任何地方。
+  影片是電腦產生的 15 秒假影片，正式版是 30–40 秒。
+  配色是暫時的（灰霧藍＋香檳金），正式版會另外給 Eamonn 幾組配色挑。
+  待確認：正式版「我已索票，查詢 QR」會查 Google 試算表；測試版只查得到這支手機自己登記過的資料。
+-->
+<style>
+  :root {
+    --bg: #f6f4f0; --card: #ffffff; --fg: #2a2f36; --muted: #6b7280; --line: #e3ddd2;
+    --blue: #6b8299; --blue-deep: #4f6578; --gold: #d4c3a3; --gold-deep: #a8936b;
+    --ok: #2f7d55; --warn: #b7791f; --bad: #b4453a;
+    --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #16191d; --card: #1f242a; --fg: #eceae6; --muted: #a3a9b1; --line: #343b43;
+      --blue: #8fa6bc; --blue-deep: #b9cbdc; --gold: #c9b48d; --gold-deep: #e0cfae; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--font); min-height: 100vh;
+    padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px)); }
+  .wrap { max-width: 480px; margin: 0 auto; display: grid; gap: 14px; }
+  .testbar { margin-top: 10px; font-size: .8rem; color: var(--muted); background: var(--card); border: 1px dashed var(--line);
+    border-radius: 10px; padding: 6px 10px; }
+  .warnbox { background: #fff4d6; color: #5c4400; border-radius: 10px; padding: 10px 12px; font-size: .9rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; }
+  h1, h2 { margin: 0; line-height: 1.35; }
+  h1 { font-size: 1.4rem; }
+  h2 { font-size: 1.15rem; }
+  .muted { color: var(--muted); font-size: .92rem; }
+  button, .btn { font: inherit; border: 0; border-radius: 14px; padding: 14px 16px; cursor: pointer; width: 100%;
+    background: var(--blue); color: #fff; font-weight: 600; font-size: 1.05rem; text-align: center; text-decoration: none; display: block; }
+  button.ghost { background: transparent; color: var(--blue-deep); border: 1.5px solid var(--blue); }
+  button.gold { background: var(--gold); color: #3b3020; }
+  button.small { width: auto; padding: 8px 12px; font-size: .9rem; border-radius: 10px; }
+  button:disabled { opacity: .5; cursor: default; }
+
+  /* 影片 */
+  .video-box { position: relative; width: 100%; max-width: 360px; margin: 0 auto; aspect-ratio: 9 / 16;
+    background: #000; border-radius: 18px; overflow: hidden; }
+  .video-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .video-cover { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); }
+  .video-cover button { width: auto; padding: 14px 22px; }
+  .progress { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; max-width: 360px; margin: 0 auto; width: 100%; }
+  .progress > div { height: 100%; width: 0; background: var(--gold-deep); transition: width .3s linear; }
+  .center { text-align: center; }
+
+  /* 活動頁 */
+  .poster { aspect-ratio: 4 / 5; border-radius: 18px; display: grid; place-items: center; text-align: center; padding: 24px;
+    background: linear-gradient(160deg, #4f6578 0%, #6b8299 55%, #d4c3a3 100%); color: #fff; }
+  .poster .big { font-size: 2rem; font-weight: 700; letter-spacing: .08em; }
+  .poster .tag { font-size: .8rem; opacity: .85; margin-top: 8px; }
+
+  /* 表單 */
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
+  .tabs button { background: transparent; color: var(--muted); padding: 10px 6px; font-size: .95rem; border-radius: 10px; }
+  .tabs button[aria-selected="true"] { background: var(--blue); color: #fff; }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; }
+  label:first-child { margin-top: 0; }
+  input[type=tel], input[type=email], input[type=text] { width: 100%; font: inherit; font-size: 1.05rem; padding: 12px 12px;
+    border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); }
+  input:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .choice { display: grid; gap: 8px; }
+  .choice label { margin: 0; font-weight: 500; display: flex; gap: 10px; align-items: center; padding: 12px; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; }
+  .choice input { width: 20px; height: 20px; accent-color: var(--blue); }
+  .choice label:has(input:checked) { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 10%, transparent); }
+  .name-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 8px; }
+  .name-row button { width: 48px; padding: 0; background: transparent; color: var(--muted); border: 1.5px solid var(--line); }
+  .msg { border-radius: 12px; padding: 10px 12px; font-size: .95rem; margin-top: 12px; }
+  .msg.err { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); }
+  .msg.info { background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue-deep); }
+
+  /* 我的入場 QR */
+  .ticket { text-align: center; display: grid; gap: 6px; justify-items: center; }
+  .chip { display: inline-block; background: var(--gold); color: #3b3020; border-radius: 99px; padding: 2px 12px; font-size: .9rem; font-weight: 600; }
+  .ticket .name { font-size: 1.5rem; font-weight: 700; }
+  .qrbox { background: #fff; padding: 14px; border-radius: 14px; margin: 6px 0; }
+  .qrbox canvas, .qrbox img { display: block; width: min(240px, 62vw); height: auto; }
+  .code { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .25em; font-size: 1.2rem; }
+  .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stack { display: grid; gap: 10px; }
+
+  /* 存圖備案 */
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: end center; z-index: 10; }
+  .sheet .panel { background: var(--card); width: 100%; max-width: 520px; max-height: 88vh; overflow: auto; border-radius: 20px 20px 0 0; padding: 18px 16px 28px; display: grid; gap: 12px; }
+  .sheet img { width: 100%; border-radius: 12px; border: 1px solid var(--line); }
+  details { font-size: .9rem; }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: .78rem; background: var(--bg); padding: 10px; border-radius: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="testbar">🧪 技術驗證 2（假資料）｜<span id="envline"></span></div>
+  <div id="inapp" class="warnbox" hidden>你正在 LINE／Facebook 等 App 裡面開啟。也請在這裡測一次「存到相簿」，看看會不會被擋，這個結果也很重要。
+    <a id="open-ext" class="btn" style="margin-top:8px;background:#5c4400" hidden>改用手機瀏覽器開啟</a></div>
+
+  <!-- 畫面 1：影片 -->
+  <section id="s-video" hidden>
+    <div class="stack">
+      <div class="video-box">
+        <video id="vid" src="test-video.mp4" playsinline webkit-playsinline preload="auto"></video>
+        <div id="vcover" class="video-cover"><button id="vplay">▶ 點我開始播放</button></div>
+      </div>
+      <div class="progress"><div id="vbar"></div></div>
+      <p id="vleft" class="muted center">影片看完會自動進入下一步</p>
+    </div>
+  </section>
+
+  <!-- 畫面 2：活動頁 -->
+  <section id="s-landing" hidden>
+    <div class="stack">
+      <div class="poster"><div>
+        <div style="font-size:3rem">🎄</div>
+        <div class="big">聖誕劇場</div>
+        <div style="margin-top:10px">12/25（五）19:30<br>12/26（六）18:30</div>
+        <div class="tag">（活動圖片示意，正式版換成教會提供的圖）</div>
+      </div></div>
+      <button id="go-form" class="gold">🎟️ 索票</button>
+    </div>
+  </section>
+
+  <!-- 畫面 3：表單（兩個頁籤） -->
+  <section id="s-form" hidden>
+    <div class="stack">
+      <div class="tabs" role="tablist">
+        <button id="tab-new" role="tab" aria-selected="true">✨ 第一次索票</button>
+        <button id="tab-find" role="tab" aria-selected="false">🔍 我已索票，查詢 QR</button>
+      </div>
+
+      <form id="f-new" class="card" novalidate>
+        <label for="phone">📱 手機號碼</label>
+        <input id="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="09xxxxxxxx" autocomplete="tel">
+        <label for="email">✉️ Email（選填，會寄一份入場 QR 給你）</label>
+        <input id="email" type="email" inputmode="email" placeholder="可以不填" autocomplete="email">
+        <label>🎭 想看哪一場？</label>
+        <div class="choice">
+          <label><input type="radio" name="session" value="12/25">12/25（五）晚上 7:30</label>
+          <label><input type="radio" name="session" value="12/26">12/26（六）晚上 6:30</label>
+        </div>
+        <label>👨‍👩‍👧 一起來的每一位（包含你自己）</label>
+        <div id="names"></div>
+        <button type="button" id="add-name" class="ghost small">＋ 再加一位</button>
+        <div id="new-msg" class="msg err" hidden></div>
+        <button type="submit" id="submit" style="margin-top:16px">送出索票</button>
+      </form>
+
+      <form id="f-find" class="card" novalidate hidden>
+        <label for="find-phone">📱 索票時填的手機號碼</label>
+        <input id="find-phone" type="tel" inputmode="numeric" maxlength="10" placeholder="09xxxxxxxx">
+        <div id="find-msg" class="msg err" hidden></div>
+        <button type="submit" style="margin-top:16px">查詢我的入場 QR</button>
+        <p class="muted" style="margin:10px 0 0">（測試版只查得到這支手機登記過的資料；正式版會查 Google 試算表，換手機也查得到）</p>
+      </form>
+    </div>
+  </section>
+
+  <!-- 畫面 4：我的入場 QR -->
+  <section id="s-mine" hidden>
+    <div class="stack">
+      <div id="mine-note" class="msg info" hidden></div>
+      <div class="card ticket">
+        <span id="t-chip" class="chip"></span>
+        <div id="t-name" class="name"></div>
+        <div id="t-session" class="muted"></div>
+        <div class="qrbox"><div id="t-qr"></div></div>
+        <div id="t-code" class="code"></div>
+        <div class="muted" style="font-size:.85rem">入場時請把這個畫面給工作人員掃描</div>
+      </div>
+      <div class="pager">
+        <button id="prev" class="ghost">◀ 上一張</button>
+        <button id="next" class="ghost">下一張 ▶</button>
+      </div>
+      <button id="save" class="gold">📥 存到相簿</button>
+      <button id="mail" class="ghost">✉️ 寄到 Email</button>
+      <button id="addmore" class="ghost">➕ 再加報家人</button>
+      <div id="mine-msg" class="msg info" hidden></div>
+    </div>
+  </section>
+
+  <!-- 測試工具 -->
+  <details class="card" id="tools">
+    <summary>🧪 測試工具與結果</summary>
+    <div class="stack" style="margin-top:10px">
+      <button id="copy" class="small">📋 複製測試結果</button>
+      <button id="reset-video" class="ghost small">🎬 只清除「看過影片」紀錄（再測一次影片）</button>
+      <button id="reset-all" class="ghost small">🧹 清除這支手機的全部測試資料（從頭再來）</button>
+      <pre id="log"></pre>
+    </div>
+  </details>
+
+  <!-- 存圖備案：分享選單用不了時，顯示圖片讓人長按儲存 -->
+  <div id="sheet" class="sheet" hidden>
+    <div class="panel">
+      <h2>長按圖片就能存起來</h2>
+      <p class="muted" style="margin:0">iPhone：長按圖片 →「加入照片」。Android：長按圖片 →「下載圖片」。每一位都要存一次。</p>
+      <div id="sheet-imgs" class="stack"></div>
+      <button id="sheet-close">關閉</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const K = { watched: "xmasT_watched", progress: "xmasT_progress", mine: "xmasT_mine", db: "xmasT_fakeDB", log: "xmasT_log" };
+const SESSIONS = { "12/25": "12/25（五）晚上 7:30", "12/26": "12/26（六）晚上 6:30" };
+
+// ---- 瀏覽器儲存：私密模式可能會失敗，全部包起來 ----
+function load(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+// ---- 測試紀錄 ----
+const ua = navigator.userAgent;
+const isLine = /Line\//i.test(ua), isInApp = isLine || /FBAN|FBAV|Instagram/i.test(ua);
+const env = (/iPhone|iPad/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : "電腦") +
+  (isLine ? "・LINE" : /FBAN|FBAV/.test(ua) ? "・FB" : /CriOS|Chrome/.test(ua) ? "・Chrome" : /Safari/.test(ua) ? "・Safari" : "");
+$("envline").textContent = env;
+const logs = load(K.log, []);
+function log(msg) {
+  const t = new Date().toLocaleTimeString("zh-TW", { hour12: false });
+  logs.push(t + " " + msg); if (logs.length > 80) logs.shift();
+  save(K.log, logs); $("log").textContent = logs.join("\n");
+}
+$("log").textContent = logs.join("\n");
+if (isInApp) $("inapp").hidden = false;
+if (isLine) { const u = new URL(location.href); u.searchParams.set("openExternalBrowser", "1"); $("open-ext").href = u.toString(); $("open-ext").hidden = false; }
+
+// ---- 換畫面 ----
+function go(screen) {
+  ["video", "landing", "form", "mine"].forEach(s => $("s-" + s).hidden = s !== screen);
+  window.scrollTo(0, 0);
+  if (screen !== "video") vid.pause();
+}
+
+// ================= 1. 影片：不能快轉、中途離開能接著看 =================
+const vid = $("vid");
+let maxT = load(K.progress, 0), skipBlocked = 0, saveTick = 0;
+vid.addEventListener("loadedmetadata", () => {
+  if (maxT > 0 && maxT < vid.duration - 0.5) { vid.currentTime = maxT; log("影片從第 " + maxT.toFixed(1) + " 秒接著看"); }
+  updateBar();
+});
+vid.addEventListener("timeupdate", () => {
+  if (!vid.seeking && vid.currentTime > maxT && vid.currentTime - maxT < 1.5) maxT = vid.currentTime;
+  if (Date.now() - saveTick > 1000) { save(K.progress, maxT); saveTick = Date.now(); }
+  updateBar();
+});
+vid.addEventListener("seeking", () => {
+  if (vid.currentTime > maxT + 0.5) { skipBlocked++; log("偵測到往後跳，拉回第 " + maxT.toFixed(1) + " 秒（第 " + skipBlocked + " 次）"); vid.currentTime = maxT; }
+});
+vid.addEventListener("ratechange", () => { if (vid.playbackRate !== 1) { log("偵測到改播放速度 " + vid.playbackRate + "x，改回 1x"); vid.playbackRate = 1; } });
+vid.addEventListener("ended", () => { save(K.watched, true); save(K.progress, 0); log("影片看完 ✅"); go("landing"); });
+vid.addEventListener("pause", () => { if (!vid.ended && !$("s-video").hidden) { $("vcover").hidden = false; $("vplay").textContent = "▶ 繼續播放"; } });
+vid.addEventListener("webkitbeginfullscreen", () => log("⚠️ iPhone 進入全螢幕播放"));
+vid.addEventListener("webkitendfullscreen", () => log("離開全螢幕"));
+vid.addEventListener("error", () => log("❌ 影片載入失敗：" + (vid.error && vid.error.code)));
+$("vplay").addEventListener("click", () => {
+  vid.play().then(() => { $("vcover").hidden = true; log("開始播放（" + (vid.muted ? "靜音" : "有聲音") + "）"); })
+    .catch(e => log("❌ 播放失敗：" + e.name));
+});
+// 切到別的 App 或關螢幕 → 暫停
+document.addEventListener("visibilitychange", () => { if (document.hidden && !vid.paused) { vid.pause(); log("離開頁面，影片暫停在第 " + vid.currentTime.toFixed(1) + " 秒"); } });
+function updateBar() {
+  const d = vid.duration || 15;
+  $("vbar").style.width = Math.min(100, maxT / d * 100) + "%";
+  const left = Math.max(0, Math.ceil(d - vid.currentTime));
+  $("vleft").textContent = left > 0 ? "還有 " + left + " 秒，看完會自動進入下一步" : "影片看完了";
+}
+
+// ================= 2. 活動頁 → 表單 =================
+$("go-form").addEventListener("click", () => { go("form"); showTab("new"); });
+function showTab(t) {
+  $("tab-new").setAttribute("aria-selected", t === "new"); $("tab-find").setAttribute("aria-selected", t === "find");
+  $("f-new").hidden = t !== "new"; $("f-find").hidden = t !== "find";
+}
+$("tab-new").addEventListener("click", () => showTab("new"));
+$("tab-find").addEventListener("click", () => showTab("find"));
+
+function addName(v) {
+  const row = document.createElement("div"); row.className = "name-row";
+  row.innerHTML = '<input type="text" placeholder="姓名" maxlength="20"><button type="button" aria-label="刪除這一位">✕</button>';
+  row.querySelector("input").value = v || "";
+  row.querySelector("button").addEventListener("click", () => { if ($("names").children.length > 1) row.remove(); });
+  $("names").appendChild(row);
+}
+addName();
+$("add-name").addEventListener("click", () => { addName(); $("names").lastChild.querySelector("input").focus(); });
+
+const phoneOk = p => /^09\d{8}$/.test(p);
+const cleanPhone = s => (s || "").replace(/\D/g, "");
+const cleanName = s => (s || "").replace(/\s+/g, "");
+function errMsg(id, text) { $(id).textContent = text; $(id).hidden = !text; }
+
+// 6 碼短代碼：避開 0/O、1/I/L 這些容易看錯的字
+const ALPHA = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+function newCode(taken) {
+  let c; do { c = Array.from(crypto.getRandomValues(new Uint32Array(6)), n => ALPHA[n % ALPHA.length]).join(""); } while (taken.has(c));
+  return c;
+}
+
+let submitting = false;
+$("f-new").addEventListener("submit", e => {
+  e.preventDefault();
+  if (submitting) return;                       // 防手快連點兩次
+  const phone = cleanPhone($("phone").value);
+  const email = $("email").value.trim();
+  const session = (document.querySelector('input[name=session]:checked') || {}).value;
+  const names = [...$("names").querySelectorAll("input")].map(i => cleanName(i.value)).filter(Boolean);
+  if (!phoneOk(phone)) return errMsg("new-msg", "手機號碼要是 09 開頭的 10 個數字喔");
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return errMsg("new-msg", "Email 好像少了什麼，再檢查一下；不想填也可以留空");
+  if (!session) return errMsg("new-msg", "請選一場想看的場次");
+  if (!names.length) return errMsg("new-msg", "請至少填一位的姓名");
+  const dupSelf = names.find((n, i) => names.indexOf(n) !== i);
+  if (dupSelf) return errMsg("new-msg", "「" + dupSelf + "」填了兩次，請刪掉一個");
+  const db = load(K.db, {});
+  const existing = db[phone] || [];
+  const dupOld = names.find(n => existing.some(p => p.name === n));
+  if (dupOld) return errMsg("new-msg", "這支手機已經幫「" + dupOld + "」索過票囉！可以到「我已索票，查詢 QR」找回來");
+  errMsg("new-msg", "");
+  submitting = true; $("submit").disabled = true; $("submit").textContent = "送出中…";
+  setTimeout(() => {                            // 假裝送到後台要一點時間
+    const taken = new Set(Object.values(db).flat().map(p => p.code));
+    const added = names.map(n => ({ name: n, session, code: newCode(taken) }));
+    added.forEach(p => taken.add(p.code));
+    db[phone] = existing.concat(added); save(K.db, db);
+    remember(phone, added);
+    log("送出索票：" + added.length + " 位（" + session + "）" + (email ? "，有填 Email" : ""));
+    submitting = false; $("submit").disabled = false; $("submit").textContent = "送出索票";
+    $("names").innerHTML = ""; addName();
+    openMine("索票成功 🎉 一共 " + added.length + " 張，請按「存到相簿」存起來");
+  }, 600);
+});
+
+$("f-find").addEventListener("submit", e => {
+  e.preventDefault();
+  const phone = cleanPhone($("find-phone").value);
+  if (!phoneOk(phone)) return errMsg("find-msg", "手機號碼要是 09 開頭的 10 個數字喔");
+  const list = load(K.db, {})[phone];
+  if (!list || !list.length) return errMsg("find-msg", "找不到這支號碼的索票紀錄，請確認號碼，或到「第一次索票」索票");
+  errMsg("find-msg", "");
+  remember(phone, list);
+  log("用手機號碼查到 " + list.length + " 張");
+  openMine("找到了！這支號碼名下一共 " + list.length + " 張");
+});
+
+// 手機記住：把這支手機看過的 QR 合併起來（同一個代碼不重複）
+function remember(phone, people) {
+  const mine = load(K.mine, { phone, people: [] });
+  people.forEach(p => { if (!mine.people.some(q => q.code === p.code)) mine.people.push(p); });
+  mine.phone = phone;
+  if (!save(K.mine, mine)) log("⚠️ 這個瀏覽器不能儲存，下次要用手機號碼查詢");
+}
+
+// ================= 3. 我的入場 QR =================
+let idx = 0, files = null, preparing = null;
+function openMine(note) {
+  idx = 0; files = null;
+  $("mine-note").textContent = note || ""; $("mine-note").hidden = !note;
+  errMsg("mine-msg", "");
+  go("mine"); renderTicket(); prepareFiles();
+}
+function people() { return load(K.mine, { people: [] }).people; }
+function renderTicket() {
+  const list = people(), p = list[idx];
+  $("t-chip").textContent = "第 " + (idx + 1) + "／" + list.length + " 張";
+  $("t-name").textContent = p.name;
+  $("t-session").textContent = SESSIONS[p.session] || p.session;
+  $("t-code").textContent = p.code;
+  $("t-qr").innerHTML = "";
+  new QRCode($("t-qr"), { text: p.code, width: 480, height: 480, correctLevel: QRCode.CorrectLevel.M });
+  $("prev").disabled = idx === 0; $("next").disabled = idx === list.length - 1;
+  $("save").textContent = list.length > 1 ? "📥 存到相簿（全部 " + list.length + " 張）" : "📥 存到相簿";
+}
+$("prev").addEventListener("click", () => { if (idx > 0) { idx--; renderTicket(); } });
+$("next").addEventListener("click", () => { if (idx < people().length - 1) { idx++; renderTicket(); } });
+
+// 每人畫成一張圖（姓名、場次、QR、短代碼）
+function drawCard(p, i, n) {
+  return new Promise(resolve => {
+    const W = 720, H = 1040, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d"), F = '"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
+    const grad = g.createLinearGradient(0, 0, W, H); grad.addColorStop(0, "#4f6578"); grad.addColorStop(1, "#d4c3a3");
+    g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#ffffff"; roundRect(g, 40, 40, W - 80, H - 80, 36); g.fill();
+    g.textAlign = "center"; g.fillStyle = "#4f6578"; g.font = "600 34px " + F; g.fillText("🎄 聖誕劇場 入場 QR", W / 2, 120);
+    g.fillStyle = "#a8936b"; g.font = "600 28px " + F; g.fillText("第 " + (i + 1) + "／" + n + " 張", W / 2, 170);
+    g.fillStyle = "#2a2f36"; g.font = "700 56px " + F; g.fillText(p.name, W / 2, 250);
+    g.fillStyle = "#6b7280"; g.font = "32px " + F; g.fillText(SESSIONS[p.session] || p.session, W / 2, 300);
+    const box = document.createElement("div");
+    new QRCode(box, { text: p.code, width: 440, height: 440, correctLevel: QRCode.CorrectLevel.M });
+    g.drawImage(box.querySelector("canvas"), (W - 440) / 2, 340, 440, 440);
+    g.fillStyle = "#2a2f36"; g.font = "600 44px Menlo,Consolas,monospace"; g.fillText(p.code.split("").join(" "), W / 2, 850);
+    g.fillStyle = "#6b7280"; g.font = "26px " + F; g.fillText("入場時請出示這張圖給工作人員掃描", W / 2, 920);
+    c.toBlob(b => resolve(new File([b], "聖誕劇場QR_" + (i + 1) + "_" + p.name + ".png", { type: "image/png" })), "image/png");
+  });
+}
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+// iPhone 規定「分享」要在按下按鈕的當下呼叫，所以圖片要先準備好
+function prepareFiles() {
+  const list = people();
+  $("save").disabled = true;
+  preparing = Promise.all(list.map((p, i) => drawCard(p, i, list.length))).then(f => { files = f; $("save").disabled = false; return f; });
+}
+$("save").addEventListener("click", () => {
+  if (!files) return;
+  const canFiles = !!(navigator.canShare && navigator.canShare({ files }));
+  log("按存到相簿：分享功能 " + (navigator.share ? "有" : "沒有") + "、可分享圖片 " + (canFiles ? "可以" : "不行") + "（" + files.length + " 張）");
+  if (canFiles) {
+    navigator.share({ files }).then(() => { log("分享選單完成 ✅（請到相簿確認有沒有存進去）"); errMsg("mine-msg", "如果有選「儲存影像」，相簿裡就會有了 📸"); $("mine-msg").className = "msg info"; })
+      .catch(e => { log("分享選單結果：" + e.name + (e.message ? "（" + e.message + "）" : "")); if (e.name !== "AbortError") showSheet(); });
+  } else {
+    showSheet();
+  }
+});
+function showSheet() {
+  log("改用備案：顯示圖片讓人長按儲存");
+  $("sheet-imgs").innerHTML = "";
+  files.forEach(f => { const img = new Image(); img.src = URL.createObjectURL(f); img.alt = f.name; $("sheet-imgs").appendChild(img); });
+  $("sheet").hidden = false;
+}
+$("sheet-close").addEventListener("click", () => { $("sheet").hidden = true; });
+$("mail").addEventListener("click", () => {
+  log("按寄到 Email（測試版不寄）");
+  $("mine-msg").className = "msg info";
+  errMsg("mine-msg", "測試版不會真的寄信。正式版會排隊寄出，畫面會告訴你大約什麼時候收到。");
+});
+$("addmore").addEventListener("click", () => {
+  const mine = load(K.mine, {}); go("form"); showTab("new");
+  if (mine.phone) $("phone").value = mine.phone;
+  log("按再加報家人");
+});
+
+// ================= 測試工具 =================
+$("copy").addEventListener("click", () => {
+  const text = ["【技術驗證 2 測試結果】", "裝置：" + env, "UA：" + ua,
+    "分享功能：" + (navigator.share ? "有" : "沒有"), "看過影片：" + (load(K.watched, false) ? "是" : "否"),
+    "記住的 QR：" + people().length + " 張", "—— 紀錄 ——"].concat(logs).join("\n");
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+    .then(() => { $("copy").textContent = "✅ 已複製，貼回給艾蒙"; })
+    .catch(() => { $("log").textContent = text; $("copy").textContent = "複製失敗：請長按下面的文字全選複製"; });
+});
+$("reset-video").addEventListener("click", () => { drop(K.watched); drop(K.progress); location.reload(); });
+$("reset-all").addEventListener("click", () => { if (confirm("清除這支手機的全部測試資料？")) { Object.values(K).forEach(drop); location.reload(); } });
+
+// ================= 開頭：這支手機報過名了嗎？ =================
+(function start() {
+  log("打開頁面（" + env + "）");
+  if (people().length) { log("這支手機記得報過名 → 跳過影片"); openMine("這支手機記得你索過票，所以不用再看影片 😊"); }
+  else if (load(K.watched, false)) { log("看過影片、還沒索票 → 直接到活動頁"); go("landing"); }
+  else go("video");
+})();
+</script>
+</body>
+</html>
