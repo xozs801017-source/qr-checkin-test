@@ -65,7 +65,8 @@
     <p class="sub">技術驗證用，只有假資料。一台裝置顯示「測試 QR」，另一支手機用「掃碼」去掃。</p>
   </header>
 
-  <div id="inapp" class="warnbox" hidden>偵測到你在 LINE／Facebook 等 App 裡面開啟。相機可能會被擋，請點右上角選單，改用 Safari 或 Chrome 開啟再測一次。（也可以先在這裡測，看會不會被擋，結果一樣有參考價值）</div>
+  <div id="inapp" class="warnbox" hidden>偵測到你在 LINE／Facebook 等 App 裡面開啟。相機可能會被擋，請點右上角選單，改用 Safari 或 Chrome 開啟再測一次。（也可以先在這裡測，看會不會被擋，結果一樣有參考價值）
+    <a id="open-ext" class="btn" style="display:block;text-align:center;text-decoration:none;margin-top:10px" hidden>用手機瀏覽器開啟</a></div>
 
   <div class="tabs" role="tablist">
     <button id="tab-scan" role="tab" aria-selected="true">📷 掃碼</button>
@@ -141,6 +142,11 @@ let tTap = 0, camSec = null, busy = false, lastCode = "", lastCodeAt = 0, scanne
 
 // LINE / FB / IG 內建瀏覽器提示
 if (/Line\/|FBAN|FBAV|Instagram/i.test(navigator.userAgent)) $("inapp").hidden = false;
+// LINE 專用：網址加上 openExternalBrowser=1，LINE 會改用手機預設瀏覽器開啟（2026-11-29 待實測）
+if (/Line\//i.test(navigator.userAgent)) {
+  const u = new URL(location.href); u.searchParams.set("openExternalBrowser", "1");
+  $("open-ext").href = u.toString(); $("open-ext").hidden = false;
+}
 
 // 分頁切換
 function show(tab) {
