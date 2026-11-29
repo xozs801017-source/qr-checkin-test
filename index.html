@@ -20,6 +20,8 @@
     :root { --bg: #141917; --card: #1d2421; --fg: #e8ede9; --muted: #9aa69f; --line: #2e3833; --accent: #7fb8a6; color-scheme: dark; }
   }
   * { box-sizing: border-box; }
+  /* 2026-11-29 修正：沒有這行時，.wrap／#overlay 的 display 會蓋掉 hidden，透明的全螢幕遮罩擋住所有點擊 */
+  [hidden] { display: none !important; }
   html, body { margin: 0; }
   body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--font);
     padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
