@@ -250,7 +250,7 @@ function go(screen) {
 const vid = $("vid");
 let maxT = load(K.progress, 0), skipBlocked = 0, saveTick = 0;
 vid.addEventListener("loadedmetadata", () => {
-  if (maxT > 0 && maxT < vid.duration - 0.5) { vid.currentTime = maxT; log("影片從第 " + maxT.toFixed(1) + " 秒接著看"); }
+  if (maxT > 0 && maxT < vid.duration - 0.5) { vid.currentTime = maxT; $("vplay").textContent = "▶ 從上次的地方繼續看"; log("影片從第 " + maxT.toFixed(1) + " 秒接著看"); }
   updateBar();
 });
 vid.addEventListener("timeupdate", () => {
@@ -340,7 +340,10 @@ $("f-new").addEventListener("submit", e => {
     log("送出索票：" + added.length + " 位（" + session + "）" + (email ? "，有填 Email" : ""));
     submitting = false; $("submit").disabled = false; $("submit").textContent = "送出索票";
     $("names").innerHTML = ""; addName();
-    openMine("索票成功 🎉 一共 " + added.length + " 張，請按「存到相簿」存起來");
+    const total = people().length;
+    openMine(total > added.length
+      ? "加報成功 🎉 這次新增 " + added.length + " 位，現在一共 " + total + " 張，請再按一次「存到相簿」"
+      : "索票成功 🎉 一共 " + total + " 張，請按「存到相簿」存起來");
   }, 600);
 });
 
