@@ -115,8 +115,15 @@
   <!-- 測試 QR 頁 -->
   <section id="view-qr" class="wrap" hidden>
     <div class="card">
-      <span>把這頁開在電腦或另一支手機上，用掃碼手機去掃。建議也試試看把螢幕亮度調低、斜著掃、隔遠一點掃。</span>
-      <div id="qrgrid" class="qrgrid"></div>
+      <span>一次只顯示一張，就像來賓手機上只有自己的 QR。掃完按「下一張」。也試試看把螢幕亮度調低、斜著掃、隔遠一點掃。</span>
+      <div id="qrone" class="qritem"></div>
+      <div class="row">
+        <button id="qr-prev" class="btn secondary">◀ 上一張</button>
+        <button id="qr-next" class="btn secondary">下一張 ▶</button>
+      </div>
+      <details><summary>全部列表（同時出現多張時，iPhone 可能掃不到）</summary>
+        <div id="qrgrid" class="qrgrid" style="margin-top:12px"></div>
+      </details>
     </div>
   </section>
 </div>
@@ -168,6 +175,25 @@ $("tab-qr").onclick = () => show("qr");
   try { new QRCode(q, { text: code, width: 140, height: 140, correctLevel: QRCode.CorrectLevel.M }); }
   catch (e) { q.textContent = "QR 產生失敗"; }
 });
+
+// 2026-11-29：單張大圖模式（iPhone 實測：畫面同時有多張 QR 時，只掃得到邊上那張）
+const ALL = [...Object.entries(PEOPLE), [UNKNOWN, { name: "名單外（應該亮紅燈）", session: "–" }]];
+let qrIdx = 0;
+function showOne() {
+  const [code, p] = ALL[qrIdx], box = $("qrone");
+  box.textContent = "";
+  const q = document.createElement("div"); q.className = "qr";
+  const c = document.createElement("div"); c.className = "code"; c.textContent = code;
+  const w = document.createElement("div"); w.className = "who";
+  w.textContent = (qrIdx + 1) + "/" + ALL.length + "　" + p.name + "｜報名 " + p.session;
+  box.append(q, c, w);
+  const size = Math.min(260, Math.floor(window.innerWidth * 0.65));
+  try { new QRCode(q, { text: code, width: size, height: size, correctLevel: QRCode.CorrectLevel.M }); }
+  catch (e) { q.textContent = "QR 產生失敗"; }
+}
+$("qr-prev").onclick = () => { qrIdx = (qrIdx + ALL.length - 1) % ALL.length; showOne(); };
+$("qr-next").onclick = () => { qrIdx = (qrIdx + 1) % ALL.length; showOne(); };
+showOne();
 
 // 嗶聲（要先有使用者點擊才能出聲）
 function beep(freq, ms) {
