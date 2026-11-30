@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>聖誕劇場後台測試</title>
+<!--
+  技術驗證 4（＋3）：GitHub Pages 的網頁能不能把資料送進 GAS 後台、寫進 Google 試算表、再查回來（2026-11-30）
+  也測：兩個人同時送出時會不會出錯（加鎖）、掃碼手機分批送報到紀錄、信裡放 QR 圖片。
+  只用假資料。寄信一律寄到後台擁有者自己的信箱（後台程式寫死），不會寄給別人。
+-->
+<style>
+  :root { --bg: #f6f4f0; --card: #fff; --fg: #2a2f36; --muted: #6b7280; --line: #e3ddd2; --blue: #6b8299; --ok: #2f7d55; --bad: #b4453a;
+    --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #16191d; --card: #1f242a; --fg: #eceae6; --muted: #a3a9b1; --line: #343b43; --blue: #8fa6bc; color-scheme: dark; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--font); padding: 12px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); }
+  .wrap { max-width: 520px; margin: 0 auto; display: grid; gap: 12px; }
+  h1 { font-size: 1.3rem; margin: 6px 0 0; }
+  .muted { color: var(--muted); font-size: .9rem; margin: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+  label { font-weight: 600; font-size: .95rem; }
+  input { width: 100%; font: inherit; padding: 10px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 12px; width: 100%; background: var(--blue); color: #fff; cursor: pointer; text-align: left; }
+  button:disabled { opacity: .5; }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: .8rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 0; min-height: 80px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧪 聖誕劇場後台測試</h1>
+  <p class="muted">技術驗證 4：網頁 → GAS → Google 試算表。只用假資料；寄信一律寄到後台擁有者（Eamonn）自己的信箱。</p>
+
+  <div class="card">
+    <label for="phone">測試用手機號碼（假的就好）</label>
+    <input id="phone" type="tel" inputmode="numeric" maxlength="10" value="0900000001">
+    <button id="b-ping">1. 🔌 連線測試</button>
+    <button id="b-reg">2. 📝 送出一筆假索票（2 位家人）</button>
+    <button id="b-find">3. 🔍 用手機號碼查詢</button>
+    <button id="b-race">4. 🏃 兩支手機同時送出同一個名字（應該只成功一筆）</button>
+    <button id="b-chk">5. 📡 送 20 筆假報到紀錄（模擬掃碼手機分批同步）</button>
+    <button id="b-mail">6. ✉️ 寄一封含 QR 圖片的測試信</button>
+    <button id="b-all" style="background:#a8936b">▶ 1～6 全部依序跑一次</button>
+  </div>
+
+  <button id="copy" style="text-align:center">📋 複製測試結果</button>
+  <pre id="out"></pre>
+  <div id="qrtmp" hidden></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+"use strict";
+const API = "https://script.google.com/macros/s/AKfycbyWFiKDy7-UsMV18CU_EULFmCSyoSIG0YePSmfYpiv5psdZDgnP0IDpsiDwehhANtPO/exec";
+const $ = id => document.getElementById(id);
+const lines = [];
+function out(msg, cls) { lines.push(msg); $("out").textContent = lines.join("\n"); }
+const tag = () => Math.random().toString(36).slice(2, 6).toUpperCase();
+let lastPeople = [];
+
+// 用 text/plain 送出，瀏覽器不會先發「預檢」請求，GAS 才收得到
+async function call(body) {
+  const t0 = performance.now();
+  const res = body
+    ? await fetch(API, { method: "POST", body: JSON.stringify(body) })
+    : await fetch(API);
+  const text = await res.text();
+  const ms = Math.round(performance.now() - t0);
+  let data; try { data = JSON.parse(text); } catch (e) { throw new Error("回來的不是資料（可能還沒授權）：" + text.slice(0, 80)); }
+  return { data, ms };
+}
+async function step(name, fn) {
+  try { await fn(); } catch (e) { out("❌ " + name + "：" + e.message); }
+}
+
+const tests = {
+  ping: () => step("連線", async () => {
+    const { data, ms } = await call();
+    out((data.ok ? "✅" : "❌") + " 1 連線：" + (data.msg || data.error) + "（" + ms + " 毫秒）");
+  }),
+  reg: () => step("索票", async () => {
+    const names = ["測試甲" + tag(), "測試乙" + tag()];
+    const { data, ms } = await call({ action: "register", phone: $("phone").value, email: "", session: "12/25", names });
+    if (data.ok) lastPeople = data.added;
+    out((data.ok ? "✅" : "❌") + " 2 索票：" + (data.ok ? "拿到代碼 " + data.added.map(p => p.name + "=" + p.code).join("、") : data.error) + "（" + ms + " 毫秒）");
+  }),
+  find: () => step("查詢", async () => {
+    const { data, ms } = await call({ action: "lookup", phone: $("phone").value });
+    out((data.ok ? "✅" : "❌") + " 3 查詢：" + (data.ok ? "這支號碼名下 " + data.people.length + " 張" : data.error) + "（" + ms + " 毫秒）");
+  }),
+  race: () => step("同時送出", async () => {
+    const name = "同名測試" + tag();
+    const body = { action: "register", phone: $("phone").value, session: "12/26", names: [name] };
+    const t0 = performance.now();
+    const [a, b] = await Promise.all([call(body), call(body)]);
+    const okCount = [a, b].filter(r => r.data.ok).length;
+    out((okCount === 1 ? "✅" : "❌") + " 4 同時送出同一個名字：成功 " + okCount + " 筆（應該是 1）；另一筆回覆「" +
+      ([a, b].find(r => !r.data.ok) || { data: { error: "沒有被擋" } }).data.error + "」（" + Math.round(performance.now() - t0) + " 毫秒）");
+  }),
+  chk: () => step("報到紀錄", async () => {
+    const now = new Date().toLocaleTimeString("zh-TW", { hour12: false });
+    const records = Array.from({ length: 20 }, (_, i) => ({ code: "TEST" + String(i).padStart(2, "0"), scannedAt: now, session: "12/25", light: "綠", device: "測試機" }));
+    const { data, ms } = await call({ action: "checkin", records });
+    out((data.ok && data.saved === 20 ? "✅" : "❌") + " 5 報到紀錄：寫入 " + (data.saved ?? 0) + " 筆" + (data.error ? "，" + data.error : "") + "（" + ms + " 毫秒）");
+  }),
+  mail: () => step("寄信", async () => {
+    const people = lastPeople.length ? lastPeople : [{ name: "測試王小明", session: "12/25", code: "K7M2QP" }];
+    const images = people.map(p => {
+      $("qrtmp").innerHTML = "";
+      new QRCode($("qrtmp"), { text: p.code, width: 300, height: 300, correctLevel: QRCode.CorrectLevel.M });
+      return { name: p.name, session: p.session, code: p.code, png: $("qrtmp").querySelector("canvas").toDataURL("image/png") };
+    });
+    const { data, ms } = await call({ action: "mail", email: "（測試頁沒填）", images });
+    out((data.ok ? "✅" : "❌") + " 6 寄信：" + (data.ok ? "已寄出 " + images.length + " 張 QR 到" + data.sentTo + "，今天還剩 " + data.quotaLeft + " 位額度。請到 Gmail 收件匣看圖片有沒有出來" : data.error) + "（" + ms + " 毫秒）");
+  }),
+};
+
+function bind(id, fn) {
+  $(id).addEventListener("click", async () => {
+    document.querySelectorAll("button").forEach(b => b.disabled = true);
+    await fn();
+    document.querySelectorAll("button").forEach(b => b.disabled = false);
+  });
+}
+bind("b-ping", tests.ping); bind("b-reg", tests.reg); bind("b-find", tests.find);
+bind("b-race", tests.race); bind("b-chk", tests.chk); bind("b-mail", tests.mail);
+bind("b-all", async () => { out("—— 全部跑一次 " + new Date().toLocaleString("zh-TW") + " ——"); for (const k of ["ping", "reg", "find", "race", "chk", "mail"]) await tests[k](); });
+$("copy").addEventListener("click", () => {
+  const text = "【技術驗證 4 後台測試結果】\n" + navigator.userAgent + "\n" + lines.join("\n");
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+    .then(() => { $("copy").textContent = "✅ 已複製，貼回給艾蒙"; })
+    .catch(() => { $("copy").textContent = "複製失敗：請長按上面的文字全選複製"; });
+});
+</script>
+</body>
+</html>
