@@ -418,10 +418,26 @@ function prepareFiles() {
   $("save").disabled = true;
   preparing = Promise.all(list.map((p, i) => drawCard(p, i, list.length))).then(f => { files = f; $("save").disabled = false; return f; });
 }
+// 2026-11-30 Android 實測：分享選單裡沒有「存到相簿」，要分享到別的地方才能存，不直覺
+// → Android 改成直接下載（存進「下載」資料夾，相簿的 Download 相簿看得到）；iPhone 維持分享選單（有「儲存影像」）
+const isAndroid = /Android/i.test(ua);
+function downloadAll() {
+  log("Android：直接下載 " + files.length + " 張");
+  files.forEach((f, i) => setTimeout(() => {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }, i * 500));
+  $("mine-msg").className = "msg info";
+  $("mine-msg").innerHTML = "已經存到手機了 📸 打開相簿，在「Download／下載」相簿就看得到。<br>如果跳出「要允許下載多個檔案嗎？」請按<b>允許</b>。" +
+    '<br><button type="button" id="alt-save" class="ghost small" style="margin-top:8px">沒看到？改用長按圖片儲存</button>';
+  $("mine-msg").hidden = false;
+  $("alt-save").addEventListener("click", showSheet);
+}
 $("save").addEventListener("click", () => {
   if (!files) return;
   const canFiles = !!(navigator.canShare && navigator.canShare({ files }));
   log("按存到相簿：分享功能 " + (navigator.share ? "有" : "沒有") + "、可分享圖片 " + (canFiles ? "可以" : "不行") + "（" + files.length + " 張）");
+  if (isAndroid && !isInApp) return downloadAll();
   if (canFiles) {
     navigator.share({ files }).then(() => { log("分享選單完成 ✅（請到相簿確認有沒有存進去）"); errMsg("mine-msg", "如果有選「儲存影像」，相簿裡就會有了 📸"); $("mine-msg").className = "msg info"; })
       .catch(e => { log("分享選單結果：" + e.name + (e.message ? "（" + e.message + "）" : "")); if (e.name !== "AbortError") showSheet(); });
